@@ -95,7 +95,7 @@ sub set_debug_from_config {
 sub api {
   # PVE::Storage::APIVER / APIAGE are `use constant` (subs), not package scalars — do not use $PVE::Storage::APIVER.
   # Call with (); bareword form trips strict subs under perl 5.36+ (e.g. CI Docker bookworm).
-  # 17 is current pve-storage APIVER on libpve-storage-perl 9.1.17+ / PVE 9.2.29+ (APIAGE 8).
+  # 17 is current packaged pve-storage APIVER (libpve-storage-perl 9.1.17+ / PVE 9.2.29+, APIAGE 8).
   # APIVER 15: volume_resize $snapname, volume_snapshot_info virtual-size — implemented.
   # APIVER 16: optional format/name helpers for directory-like alloc/rename; unused here
   #   (alloc_image/rename_volume are implemented directly).
@@ -103,8 +103,12 @@ sub api {
   #   web UI metadata in plugindata, 'isolate-properties' (see nimble_isolate_properties),
   #   opt-in san-multipath for cluster multipath.cfg (separate from the APIVER bump; needs 9.3 host).
   #   free_image returns no cleanup worker, so the lock change does not apply.
-  # Report the host version up to 17 so PVE does not warn about an older storage API.
-  my $tested_apiver = 17;
+  # APIVER 18 (pve-devel; not yet in packaged libpve-storage-perl through 9.1.26): iso/vztmpl/
+  #   snippets nested dirs + max-scan-depth, parse helper moves, list_volumes content filter.
+  #   None of those touch this plugin (raw block images/rootdir only; we do not call the
+  #   deprecated path helpers). Claim 18 so hosts that ship it do not warn; still return the
+  #   host APIVER when it is lower (never advertise > host — that refuses to load the plugin).
+  my $tested_apiver = 18;
   my $apiver        = eval { PVE::Storage::APIVER() };
   my $apiage        = eval { PVE::Storage::APIAGE() };
   $apiver = $tested_apiver if !defined($apiver) || $apiver !~ /^\d+$/;
@@ -254,6 +258,10 @@ sub properties {
       description => "Nimble folder name. New volumes are created inside this folder (POST v1/volumes folder_id). Leave unset to use the root folder (default Nimble behaviour).",
       type        => 'string',
     },
+    nimble_performance_policy => {
+      description => "Nimble performance policy name for new volumes (POST v1/volumes perfpolicy_id). Leave unset to use the array Default policy. Volume creation fails if the named policy does not exist. Clones inherit the source volume's policy.",
+      type        => 'string',
+    },
     nimble_limit_iops => {
       description => "IOPS limit for new volumes. Applied as limit_iops on POST v1/volumes. Range: 256–4294967294, or -1 for unlimited (default). If both limit_iops and limit_mbps are set, the IOPS constraint must not be hit after the MBPS limit (limit_iops <= limit_mbps*1048576/block_size). Does not retroactively change existing volumes.",
       type        => 'integer',
@@ -292,6 +300,7 @@ sub properties {
     nimble_iscsi_discovery_override => 'Use Only Listed Portals',
     nimble_legacy_name_fallback     => 'Match Unprefixed Volumes',
     nimble_folder                   => 'Folder',
+    nimble_performance_policy       => 'Performance Policy',
     nimble_limit_iops               => 'IOPS Limit',
     nimble_limit_mbps               => 'Throughput Limit (MB/s)',
     nimble_storeid                  => 'Storage ID',
@@ -371,11 +380,12 @@ sub options {
     nimble_iscsi_discovery_ips  => { optional => 1 },
     nimble_iscsi_discovery_override => { optional => 1 },
     nimble_legacy_name_fallback => { optional => 1 },
-    nimble_folder      => { optional => 1 },
-    nimble_limit_iops  => { optional => 1 },
-    nimble_limit_mbps  => { optional => 1 },
-    nimble_storeid     => { optional => 1 },
-    'san-multipath'    => { optional => 1 },
+    nimble_folder               => { optional => 1 },
+    nimble_performance_policy   => { optional => 1 },
+    nimble_limit_iops           => { optional => 1 },
+    nimble_limit_mbps           => { optional => 1 },
+    nimble_storeid              => { optional => 1 },
+    'san-multipath'             => { optional => 1 },
     nodes          => { optional => 1 },
     disable        => { optional => 1 },
     content        => { optional => 1 },
@@ -3576,6 +3586,20 @@ sub nimble_get_folder_id {
   return undef;
 }
 
+# Resolve a performance policy name → id for POST volumes perfpolicy_id.
+# GET performance_policies?name= mirrors folders/volume_collections name lookups.
+sub nimble_get_performance_policy_id {
+  my ( $scfg, $name, $storeid ) = @_;
+  return undef if !defined $name || $name eq '';
+  my $enc  = uri_escape( $name );
+  my $r    = nimble_api_call( $scfg, 'GET', "performance_policies?name=$enc", undef, $storeid );
+  my $list = nimble_data_as_list( $r->{ data } );
+  for my $p ( @$list ) {
+    return $p->{ id } if ref($p) eq 'HASH' && defined $p->{ name } && $p->{ name } eq $name;
+  }
+  return undef;
+}
+
 sub nimble_get_volume_id {
   my ( $scfg, $volname, $storeid ) = @_;
   my $name = nimble_volname( $scfg, $volname, undef );
@@ -3826,6 +3850,22 @@ sub nimble_create_volume {
       unless $folder_id;
     $body->{ folder_id } = $folder_id;
     print "Info :: Volume \"$volname\" will be created in folder \"$scfg->{ nimble_folder }\" (id=$folder_id).\n"
+      if $DEBUG >= 1;
+  }
+
+  # Resolve performance policy name → perfpolicy_id (same die-if-missing posture as folder).
+  # Clones omit this on purpose and inherit the source volume's policy (see nimble_clone_from_snapshot).
+  if ( $scfg->{ nimble_performance_policy } ) {
+    my $pp_name = $scfg->{ nimble_performance_policy };
+    my $pp_id   = eval { nimble_get_performance_policy_id( $scfg, $pp_name, $storeid ) };
+    if ( $@ ) {
+      chomp( my $e = $@ );
+      die "Error :: Could not look up Nimble performance policy \"$pp_name\": $e\n";
+    }
+    die "Error :: Nimble performance policy \"$pp_name\" not found (GET v1/performance_policies returned no match). Create it on the array or remove nimble_performance_policy from the storage config.\n"
+      unless $pp_id;
+    $body->{ perfpolicy_id } = $pp_id;
+    print "Info :: Volume \"$volname\" will use performance policy \"$pp_name\" (id=$pp_id).\n"
       if $DEBUG >= 1;
   }
 
@@ -4210,8 +4250,9 @@ sub nimble_clone_from_snapshot {
   die "Error :: Snapshot \"$snap_name\" not found for volume \"$source_volname\".\n" unless $snap_id;
   my $name_on_array = nimble_volname( $scfg, $new_volname, undef );
   print "Info :: Sending clone request to array (instant server-side copy)...\n";
-  # No folder_id here on purpose: a Nimble clone is created in the base snapshot's pool/folder,
-  # so clones inherit the parent volume's folder rather than nimble_folder from storage config.
+  # No folder_id / perfpolicy_id here on purpose: a Nimble clone is created in the base snapshot's
+  # pool/folder and keeps the source volume's performance policy, rather than re-applying
+  # nimble_folder / nimble_performance_policy from storage config.
   my $body = { clone => JSON::XS::true, name => $name_on_array, base_snap_id => $snap_id, multi_initiator => JSON::XS::true };
   nimble_apply_qos_to_body( $scfg, $body );
   $r = nimble_api_call( $scfg, 'POST', 'volumes', $body, $storeid );

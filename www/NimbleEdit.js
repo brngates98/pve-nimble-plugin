@@ -29,6 +29,7 @@ Ext.define('PVE.storage.NimbleInputPanel', {
       'nimble_vnprefix',
       'nimble_pool_name',
       'nimble_folder',
+      'nimble_performance_policy',
       'nimble_volume_collection',
       'nimble_iscsi_discovery_ips',
     ];
@@ -117,6 +118,15 @@ Ext.define('PVE.storage.NimbleInputPanel', {
         name: 'nimble_folder',
         fieldLabel: 'Folder',
         emptyText: gettext('None (root)'),
+        allowBlank: true,
+      },
+      {
+        // Applied to newly created volumes via perfpolicy_id on POST v1/volumes.
+        // Leave empty for the array Default policy. Clones inherit the source volume's policy.
+        xtype: 'textfield',
+        name: 'nimble_performance_policy',
+        fieldLabel: 'Performance Policy',
+        emptyText: gettext('Default'),
         allowBlank: true,
       },
       {

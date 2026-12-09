@@ -67,6 +67,7 @@ During `.deb` removal, `debian/postrm`:
    - **Volume Name Prefix**: Prefix for volume names (default: `pve`)
    - **Pool Name**: Nimble pool for new volumes (default: array's default pool)
    - **Folder**: Nimble folder for new volumes (default: root; creation fails if the folder does not exist on the array)
+   - **Performance Policy**: Nimble performance policy for new volumes (default: array Default; creation fails if the named policy does not exist; clones inherit the source volume's policy)
    - **Initiator Group**: Pre-existing initiator group (default: auto-created from IQN)
 6. Advanced settings (expand the Advanced tab):
    - **Volume Collection**: Add new volumes to this collection (applies array-side protection schedules)
@@ -122,6 +123,7 @@ The manager builds Add/Edit from `GET /plugins/storage/plugin/nimble`. This plug
 | Volume Name Prefix | `nimble_vnprefix` | No | Default: `pve` |
 | Pool Name | `nimble_pool_name` | No | Default: array's default pool |
 | Folder | `nimble_folder` | No | Default: root folder |
+| Performance Policy | `nimble_performance_policy` | No | Default: array Default policy; clones inherit source |
 | Initiator Group | `nimble_initiator_group` | No | Default: auto-created from IQN |
 | Volume Collection | `nimble_volume_collection` | No | Default: none |
 | Discovery Portals | `nimble_iscsi_discovery_ips` | No | Comma-separated list, merged with API-discovered portals |

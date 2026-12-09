@@ -55,8 +55,11 @@ sub set_pve_storage_api {
   *PVE::Storage::APIAGE = sub { $apiage };
 }
 
+set_pve_storage_api( 18, 9 );
+is( $class->api(), 18, 'api() reports 18 when host APIVER is 18 (preemptive claim; packaged hosts still 17)' );
+
 set_pve_storage_api( 17, 8 );
-is( $class->api(), 17, 'api() reports 17 when host APIVER is 17 (libpve-storage-perl 9.1.17+)' );
+is( $class->api(), 17, 'api() reports 17 when host APIVER is 17 (libpve-storage-perl 9.1.17+; never claims ahead of host)' );
 
 set_pve_storage_api( 16, 7 );
 is( $class->api(), 16, 'api() reports 16 when host APIVER is 16 (issue #12 host / 9.1.13)' );
@@ -73,8 +76,8 @@ is( $class->api(), 13, 'api() reports 13 when host APIVER is 13 (backward compat
 set_pve_storage_api( 20, 5 );
 is(
   $class->api(),
-  17,
-  'api() reports tested 17 when host APIVER is newer but within APIAGE window',
+  18,
+  'api() reports tested 18 when host APIVER is newer but within APIAGE window',
 );
 
 # --- APIVER 17: guest volume types + plugindata / isolate-properties -----------------------------
@@ -116,10 +119,11 @@ ok( $pd->{'advanced-properties'}{nimble_volume_collection}, 'plugindata: volume 
 ok( $pd->{'advanced-properties'}{nimble_check_ssl}, 'plugindata: TLS verify is advanced (NimbleEdit parity)' );
 ok( !$pd->{'advanced-properties'}{nimble_address}, 'plugindata: address is not advanced' );
 ok( !$pd->{'advanced-properties'}{nimble_folder}, 'plugindata: folder stays on main pane' );
+ok( !$pd->{'advanced-properties'}{nimble_performance_policy}, 'plugindata: performance policy stays on main pane' );
 # Native 9.3 dialog inventory: every operator-facing option has a title; main-pane keys are not advanced.
 {
   my $gui = $class->properties();
-  my @main = qw(nimble_address nimble_vnprefix nimble_pool_name nimble_folder nimble_initiator_group);
+  my @main = qw(nimble_address nimble_vnprefix nimble_pool_name nimble_folder nimble_performance_policy nimble_initiator_group);
   my @adv  = qw(
     nimble_volume_collection nimble_token_ttl nimble_debug nimble_check_ssl
     nimble_auto_iscsi_discovery nimble_iscsi_discovery_ips nimble_iscsi_discovery_override

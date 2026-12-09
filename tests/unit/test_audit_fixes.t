@@ -233,7 +233,7 @@ my $P = 'PVE::Storage::Custom::NimbleStoragePlugin';
   is( $vn->( { nimble_vnprefix => 'pveA-' }, 'vm-100-disk-0' ), 'pveA-vm-100-disk-0', 'prefix without snap' );
 }
 
-### New properties: nimble_limit_iops, nimble_limit_mbps, nimble_folder declared
+### New properties: nimble_limit_iops, nimble_limit_mbps, nimble_folder, nimble_performance_policy declared
 
 {
   local $main::fake_property_list = {};
@@ -245,6 +245,12 @@ my $P = 'PVE::Storage::Custom::NimbleStoragePlugin';
     'nimble_limit_mbps declared in properties()' );
   ok( exists $props->{nimble_folder},
     'nimble_folder declared in properties()' );
+  ok( exists $props->{nimble_performance_policy},
+    'nimble_performance_policy declared in properties()' );
+  is( $props->{nimble_performance_policy}{type}, 'string',
+    'nimble_performance_policy type is string' );
+  is( $props->{nimble_performance_policy}{title}, 'Performance Policy',
+    'nimble_performance_policy has GUI title' );
   is( $props->{nimble_limit_iops}{type}, 'integer',
     'nimble_limit_iops type is integer' );
   is( $props->{nimble_limit_mbps}{type}, 'integer',
@@ -265,6 +271,8 @@ my $P = 'PVE::Storage::Custom::NimbleStoragePlugin';
     'options() declares nimble_limit_mbps optional' );
   ok( $opts->{nimble_folder} && $opts->{nimble_folder}{optional},
     'options() declares nimble_folder optional' );
+  ok( $opts->{nimble_performance_policy} && $opts->{nimble_performance_policy}{optional},
+    'options() declares nimble_performance_policy optional' );
   ok( $opts->{nimble_iscsi_discovery_override} && $opts->{nimble_iscsi_discovery_override}{optional},
     'options() declares nimble_iscsi_discovery_override optional' );
   ok( $opts->{nimble_legacy_name_fallback} && $opts->{nimble_legacy_name_fallback}{optional},

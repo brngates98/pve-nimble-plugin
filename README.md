@@ -105,6 +105,7 @@ Use `images` only if you do not want LXC root disks on this store. Then in the P
 | `nimble_legacy_name_fallback` | No | Default `no`. When `yes`, volumes not found under `nimble_vnprefix`+name are also looked up by their bare name, so volumes created before the prefix was configured stay manageable (snapshots, clones, resize, delete). **Caution:** do not enable on multiple storages that share one array separated only by prefix — bare-named volumes become reachable (and deletable) from every such storage. |
 | `nimble_pool_name` | No | Nimble pool for new volumes |
 | `nimble_folder` | No | Nimble folder name — new volumes are created inside this folder (clones inherit the parent's folder). Volume creation fails if the folder does not exist on the array. |
+| `nimble_performance_policy` | No | Nimble performance policy name for new volumes (`perfpolicy_id` on create). Leave unset for the array Default policy. Volume creation fails if the named policy does not exist. Clones inherit the source volume's policy. |
 | `nimble_limit_iops` | No | IOPS limit applied to new volumes and clones (`limit_iops` on the array). `256`–`4294967294`, or `-1` for unlimited (default). Does not change existing volumes. |
 | `nimble_limit_mbps` | No | Throughput limit in MB/s applied to new volumes and clones (`limit_mbps`). `1`–`4294967294`, or `-1` for unlimited (default). Does not change existing volumes. |
 | `nimble_volume_collection` | No | Volume collection name. New volumes are added to this collection for array-side snapshot schedules. |
@@ -231,7 +232,7 @@ After editing, run `multipathd reconfigure`.
 
 **What we use instead:** opt-in `san-multipath` (same approach as the Pure Storage plugin). When enabled, the plugin registers each volume’s WWID in `/etc/pve/multipath.cfg` so **Datacenter → SAN** can manage it; host connect / `multipathd` map add-remove stay in this plugin. Without it, maps still work via the plugin’s `conf.d` aliases and appear under SAN as “Other Maps”.
 
-**APIVER 18?** Current `pve-storage` on PVE 9.3 is **APIVER 17**. Draft APIVER 18 (iso/vztmpl/snippets subdirectory scan depth) is not about block/iSCSI plugins and does not apply to Nimble.
+**APIVER 17 vs 18:** Packaged `pve-storage` on PVE 9.3 is still **APIVER 17**. This plugin claims compatibility through **APIVER 18** but `api()` returns the host version when lower, so it never advertises ahead of the host. APIVER 18 (pve-devel: nested iso/vztmpl/snippets dirs + `max-scan-depth`) is not about block/iSCSI plugins and needs no Nimble-specific code.
 
 ## Lab validation (informal)
 
